@@ -49,6 +49,9 @@ All pass the Luhn check.
 ./mvnw spring-boot:run          # switch on :8080, bank simulator on :8583 (same JVM)
 ```
 
+Swagger UI: <http://localhost:8080/swagger-ui.html> (OpenAPI spec at `/v3/api-docs`). The sale request is
+pre-filled with an approved test card. Or use curl:
+
 ```bash
 S=http://localhost:8080/api/v1/terminals/ATH00001/sales
 # approved
