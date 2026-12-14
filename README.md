@@ -34,6 +34,7 @@ The core is three classes (~400 lines); everything else supports them or is the 
 | **One socket, many requests**: responses arrive out of order and are matched to waiting callers by **STAN** (field 11) | `switching/IssuerConnection` |
 | **Unknown ≠ failed**: on timeout the till declines (91) but the bank may have approved → `REVERSAL_PENDING` | `switching/PaymentSwitchService` |
 | **Store-and-forward reversals** (0400) retried until acknowledged; the issuer treats them idempotently | `switching/ReversalJob` |
+| **Crash recovery**: a sale left PENDING (switch died after sending 0200) is treated as unknown after `switch.pending-recovery-after` and reversed; a late result never overwrites it | `ReversalJob.recoverAbandonedSales` |
 | **Late responses** after the timeout are logged and ignored — the reversal settles them | `IssuerConnection.readLoop` |
 | **Idempotency**: unique (terminal id, terminal STAN) in the DB → concurrent duplicates hit the bank once; retries return the stored result; same STAN + different amount → 409 | `Transaction`, `PaymentSwitchService` |
 | **No DB transaction during network I/O**: insert PENDING → commit → call bank → update | `PaymentSwitchService` |

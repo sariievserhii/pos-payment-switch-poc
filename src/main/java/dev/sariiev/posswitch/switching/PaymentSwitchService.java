@@ -14,6 +14,7 @@ import org.jpos.iso.ISOMsg;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -109,10 +110,17 @@ public class PaymentSwitchService {
     }
 
     private Transaction update(UUID id, Consumer<Transaction> change) {
-        return transactionTemplate.execute(status -> {
+        try {
+            return transactionTemplate.execute(status -> {
+                Transaction tx = repository.findById(id).orElseThrow();
+                change.accept(tx);
+                return tx;
+            });
+        } catch (IllegalStateException | OptimisticLockingFailureException e) {
+            // Only if this request was stuck far past the timeout: ReversalJob already took the row over. It wins.
             Transaction tx = repository.findById(id).orElseThrow();
-            change.accept(tx);
+            log.warn("Transaction {} is already {} - result not recorded", id, tx.getStatus());
             return tx;
-        });
+        }
     }
 }
