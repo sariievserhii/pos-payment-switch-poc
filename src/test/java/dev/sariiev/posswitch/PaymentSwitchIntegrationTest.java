@@ -40,7 +40,6 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(properties = {
         "switch.issuer.timeout=400ms",
         "switch.reversal-retry-interval=200ms",
-        "switch.echo-interval=1h",
         "simulator.max-latency=50ms",
         "simulator.slow-response-delay=1200ms"
 })

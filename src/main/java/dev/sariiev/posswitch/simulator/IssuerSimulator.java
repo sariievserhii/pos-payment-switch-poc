@@ -111,7 +111,6 @@ public class IssuerSimulator implements SmartLifecycle {
             ISOMsg response = switch (request.getMTI()) {
                 case MTI_FINANCIAL_REQUEST -> authorize(request);
                 case MTI_REVERSAL_REQUEST -> reverse(request);
-                case MTI_NETWORK_REQUEST -> echo(request);
                 default -> answer(request, "12"); // invalid transaction
             };
             writeLock.lock();
@@ -162,10 +161,6 @@ public class IssuerSimulator implements SmartLifecycle {
     private ISOMsg reverse(ISOMsg request) throws ISOException {
         IssuerAuthorization reversed = ledgerByRrn.computeIfPresent(request.getString(RRN), (rrn, auth) -> auth.reversed());
         log.info("Reversal for RRN {}: {}", request.getString(RRN), reversed == null ? "nothing to reverse" : "hold released");
-        return answer(request, RC_APPROVED);
-    }
-
-    private ISOMsg echo(ISOMsg request) throws ISOException {
         return answer(request, RC_APPROVED);
     }
 

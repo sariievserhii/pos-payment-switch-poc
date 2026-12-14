@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("switch")
 public record SwitchProperties(
         @DefaultValue("POSPOC000000001") String merchantId,
-        @DefaultValue("change-me-in-a-vault") String fingerprintKey,
         @DefaultValue Issuer issuer) {
 
     /**

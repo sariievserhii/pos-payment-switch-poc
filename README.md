@@ -10,11 +10,21 @@ Spring Boot 4 · Java 21 · virtual threads · [jPOS](https://jpos.org) (ISO 858
  POS terminal ──REST──► ┌──────────── Payment switch ────────────┐ ──ISO 8583 / TCP──► Issuer (bank)
  (tap card,             │ 1. INSERT PENDING (unique terminal+STAN)│   0200 / 0210        simulator
   STAN 000001)          │ 2. send 0200, wait for 0210 by STAN     │   0400 / 0410        (approves,
-                        │ 3. APPROVED / DECLINED                  │   0800 / 0810        declines, slow,
+                        │ 3. APPROVED / DECLINED                  │                      declines, slow,
                         │    or timeout → REVERSAL_PENDING (91)   │                      out-of-order)
                         │ 4. ReversalJob: 0400 until 0410/00      │
                         └─────────────────────────────────────────┘
 ```
+
+## Where to start reading
+
+The core is three classes (~400 lines); everything else supports them or is the demo bank.
+
+1. `switching/PaymentSwitchService`: the sale flow (insert PENDING → call the bank → record the result).
+2. `switching/IssuerConnection`: one TCP socket, out-of-order responses matched by STAN.
+3. `switching/ReversalJob`: what happens when the outcome is unknown.
+
+`simulator/` is test scaffolding: a fake bank in the same JVM, so the whole flow runs with no external systems.
 
 ## What it demonstrates
 
@@ -28,9 +38,8 @@ Spring Boot 4 · Java 21 · virtual threads · [jPOS](https://jpos.org) (ISO 858
 | **Idempotency**: unique (terminal id, terminal STAN) in the DB → concurrent duplicates hit the bank once; retries return the stored result; same STAN + different amount → 409 | `Transaction`, `PaymentSwitchService` |
 | **No DB transaction during network I/O**: insert PENDING → commit → call bank → update | `PaymentSwitchService` |
 | **References saved before the call**: our STAN and RRN are stored in the PENDING row | `Transaction.pending` |
-| **PCI DSS basics**: PAN never stored or logged (masked 476173******0010), reversals need no PAN, HMAC fingerprint instead of a hash of the PAN, Luhn validation | `iso/Pans`, `RequestFingerprint` |
+| **PCI DSS basics**: PAN never stored or logged (masked 476173******0010), reversals need no PAN, Luhn validation | `iso/Pans` |
 | **Reconciliation**: switch vs bank by RRN — shows the mismatch while a reversal is pending, balanced after | `simulator/ReconciliationService` |
-| **Network management**: 0800 echo test keeps the link alive | `switching/EchoJob` |
 
 ## Test cards (simulated issuer)
 
@@ -90,7 +99,9 @@ Late response 0210 STAN=000004 RRN=634510000004 RC=00 - caller already timed out
 ## Deliberately simplified
 
 - Terminals speak REST here; real ones send ISO 8583 (or a vendor protocol) and EMV data (field 55, ARQC).
-- One issuer link; production switches keep several links per bank, with failover and sign-on (0800/001).
+- One issuer link; production switches keep several links per bank, with failover, sign-on and echo tests (0800).
 - The reversal job assumes one instance — with several, claim rows with `SELECT … FOR UPDATE SKIP LOCKED`.
 - No HSM / PIN translation, no capture and settlement batches, no clearing file — reconciliation reads the simulator's ledger directly.
-- H2 in memory; the fingerprint key belongs in a vault/HSM.
+- H2 in memory.
+- A retry with the same STAN counts as the same sale if masked PAN, amount and currency match; a production switch would use a keyed hash (HMAC) of the full PAN.
+- The switch's STAN counter lives in memory, so a restart reuses STANs (and so RRNs) within the hour; production keeps it in a DB sequence.
