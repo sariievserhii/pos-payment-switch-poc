@@ -18,10 +18,10 @@ class IsoMessageFactoryTest {
     private static final Instant NOW = Instant.parse("2026-12-11T09:30:15Z");
 
     private final IsoMessageFactory factory = new IsoMessageFactory(Clock.fixed(NOW, ZoneOffset.UTC),
-            new SwitchProperties("POSPOC000000001", "test-key",
-                    new SwitchProperties.Issuer("localhost", 8583, Duration.ofSeconds(1))));
+            new SwitchProperties("POSPOC000000001", new SwitchProperties.Issuer("localhost", 8583, Duration.ofSeconds(1)),
+                    Duration.ofSeconds(2), Duration.ofSeconds(30)));
 
-    private final Transaction tx = Transaction.pending("TERM0001", "000042", "476173******0010", "fp", 2550, "EUR",
+    private final Transaction tx = Transaction.pending("TERM0001", "000042", "476173******0010", 2550, "EUR",
             "000007", factory.rrn("000007"), factory.transmissionDateTime(), NOW);
 
     @Test

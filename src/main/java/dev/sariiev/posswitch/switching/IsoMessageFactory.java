@@ -73,13 +73,4 @@ public class IsoMessageFactory {
                 + "0".repeat(11) + "0".repeat(11));
         return msg;
     }
-
-    /** 0800 echo test: keeps the link alive and proves the issuer is reachable. */
-    public ISOMsg echoRequest(String hostStan) {
-        ISOMsg msg = new ISOMsg(MTI_NETWORK_REQUEST);
-        msg.set(TRANSMISSION_DATE_TIME, transmissionDateTime());
-        msg.set(STAN, hostStan);
-        msg.set(NETWORK_MANAGEMENT_CODE, NETWORK_ECHO_TEST);
-        return msg;
-    }
 }

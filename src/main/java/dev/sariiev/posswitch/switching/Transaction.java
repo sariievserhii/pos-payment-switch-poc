@@ -43,10 +43,6 @@ public class Transaction {
     @Column(nullable = false, length = 19)
     private String maskedPan;
 
-    /** HMAC of PAN + amount + currency: detects "same STAN, different request" without storing the PAN. */
-    @Column(nullable = false, length = 64)
-    private String requestFingerprint;
-
     @Column(nullable = false)
     private long amountMinor;
 
@@ -88,14 +84,12 @@ public class Transaction {
         // JPA
     }
 
-    static Transaction pending(String terminalId, String terminalStan, String maskedPan, String requestFingerprint,
-                               long amountMinor, String currency, String hostStan, String rrn,
-                               String transmissionDateTime, Instant now) {
+    static Transaction pending(String terminalId, String terminalStan, String maskedPan, long amountMinor,
+                               String currency, String hostStan, String rrn, String transmissionDateTime, Instant now) {
         Transaction tx = new Transaction();
         tx.terminalId = terminalId;
         tx.terminalStan = terminalStan;
         tx.maskedPan = maskedPan;
-        tx.requestFingerprint = requestFingerprint;
         tx.amountMinor = amountMinor;
         tx.currency = currency;
         tx.hostStan = hostStan;
@@ -105,6 +99,14 @@ public class Transaction {
         tx.createdAt = now;
         tx.updatedAt = now;
         return tx;
+    }
+
+    /**
+     * A retry with the same (terminal, STAN) must be the same sale; anything else is a terminal bug -> 409.
+     * Compares the masked PAN: good enough to catch a different card, and the full PAN is never stored.
+     */
+    boolean isSameSaleAs(Transaction other) {
+        return maskedPan.equals(other.maskedPan) && amountMinor == other.amountMinor && currency.equals(other.currency);
     }
 
     void completed(String responseCode, String authCode, Instant now) {
@@ -146,7 +148,6 @@ public class Transaction {
     public String getTerminalId() { return terminalId; }
     public String getTerminalStan() { return terminalStan; }
     public String getMaskedPan() { return maskedPan; }
-    public String getRequestFingerprint() { return requestFingerprint; }
     public long getAmountMinor() { return amountMinor; }
     public String getCurrency() { return currency; }
     public TransactionStatus getStatus() { return status; }

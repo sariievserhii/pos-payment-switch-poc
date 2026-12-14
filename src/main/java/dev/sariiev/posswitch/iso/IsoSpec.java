@@ -8,13 +8,10 @@ import org.jpos.iso.packager.ISO87APackager;
  */
 public final class IsoSpec {
 
-    // Message type indicators: version 0, class (2 = financial, 4 = reversal, 8 = network), function, origin
+    // Message type indicators: version 0, class (2 = financial, 4 = reversal), function, origin.
+    // Responses are the request MTI + 10 (0210, 0410) - jPOS sets them with ISOMsg.setResponseMTI().
     public static final String MTI_FINANCIAL_REQUEST = "0200";
-    public static final String MTI_FINANCIAL_RESPONSE = "0210";
     public static final String MTI_REVERSAL_REQUEST = "0400";
-    public static final String MTI_REVERSAL_RESPONSE = "0410";
-    public static final String MTI_NETWORK_REQUEST = "0800";
-    public static final String MTI_NETWORK_RESPONSE = "0810";
 
     // Data elements
     public static final int PAN = 2;
@@ -31,13 +28,11 @@ public final class IsoSpec {
     public static final int TERMINAL_ID = 41;
     public static final int MERCHANT_ID = 42;
     public static final int CURRENCY_CODE = 49;
-    public static final int NETWORK_MANAGEMENT_CODE = 70;
     public static final int ORIGINAL_DATA_ELEMENTS = 90;
 
     // Field values
     public static final String PROCESSING_CODE_PURCHASE = "000000";
     public static final String POS_ENTRY_CONTACTLESS_CHIP = "071";
-    public static final String NETWORK_ECHO_TEST = "301";
 
     // Response codes (field 39)
     public static final String RC_APPROVED = "00";

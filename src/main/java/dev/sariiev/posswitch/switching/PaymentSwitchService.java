@@ -14,6 +14,7 @@ import org.jpos.iso.ISOMsg;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -33,16 +34,14 @@ public class PaymentSwitchService {
     private final TransactionRepository repository;
     private final IssuerConnection issuer;
     private final IsoMessageFactory messages;
-    private final RequestFingerprint fingerprint;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     public PaymentSwitchService(TransactionRepository repository, IssuerConnection issuer, IsoMessageFactory messages,
-                                RequestFingerprint fingerprint, TransactionTemplate transactionTemplate, Clock clock) {
+                                TransactionTemplate transactionTemplate, Clock clock) {
         this.repository = repository;
         this.issuer = issuer;
         this.messages = messages;
-        this.fingerprint = fingerprint;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
     }
@@ -57,16 +56,13 @@ public class PaymentSwitchService {
         Pans.requireValid(sale.pan());
         long amountMinor = Money.toMinorUnits(sale.amount());
         Money.numericCurrency(sale.currency()); // validates the currency
-        String requestFingerprint = fingerprint.of(sale.pan(), amountMinor, sale.currency());
-
-        Transaction tx;
+        String hostStan = issuer.nextStan();
+        Transaction tx = Transaction.pending(terminalId, sale.terminalStan(), Pans.mask(sale.pan()), amountMinor,
+                sale.currency(), hostStan, messages.rrn(hostStan), messages.transmissionDateTime(), clock.instant());
         try {
-            String hostStan = issuer.nextStan();
-            tx = repository.saveAndFlush(Transaction.pending(terminalId, sale.terminalStan(), Pans.mask(sale.pan()),
-                    requestFingerprint, amountMinor, sale.currency(), hostStan, messages.rrn(hostStan),
-                    messages.transmissionDateTime(), clock.instant()));
+            tx = repository.saveAndFlush(tx);
         } catch (DataIntegrityViolationException e) {
-            return duplicateOf(terminalId, sale.terminalStan(), requestFingerprint, e);
+            return duplicateOf(tx, e);
         }
 
         ISOMsg request = messages.financialRequest(tx, sale.pan());
@@ -85,9 +81,11 @@ public class PaymentSwitchService {
     }
 
     /** Same (terminal, STAN) again: return what we already know - never send it to the bank a second time. */
-    private Outcome duplicateOf(String terminalId, String stan, String requestFingerprint, DataIntegrityViolationException cause) {
+    private Outcome duplicateOf(Transaction retry, DataIntegrityViolationException cause) {
+        String terminalId = retry.getTerminalId();
+        String stan = retry.getTerminalStan();
         Transaction existing = findWinner(terminalId, stan).orElseThrow(() -> cause);
-        if (!existing.getRequestFingerprint().equals(requestFingerprint)) {
+        if (!existing.isSameSaleAs(retry)) {
             throw new IdempotencyConflictException(terminalId, stan);
         }
         log.info("Duplicate request terminal={} stan={} -> returning stored {}", terminalId, stan, existing.getStatus());
@@ -112,10 +110,17 @@ public class PaymentSwitchService {
     }
 
     private Transaction update(UUID id, Consumer<Transaction> change) {
-        return transactionTemplate.execute(status -> {
+        try {
+            return transactionTemplate.execute(status -> {
+                Transaction tx = repository.findById(id).orElseThrow();
+                change.accept(tx);
+                return tx;
+            });
+        } catch (IllegalStateException | OptimisticLockingFailureException e) {
+            // Only if this request was stuck far past the timeout: ReversalJob already took the row over. It wins.
             Transaction tx = repository.findById(id).orElseThrow();
-            change.accept(tx);
+            log.warn("Transaction {} is already {} - result not recorded", id, tx.getStatus());
             return tx;
-        });
+        }
     }
 }

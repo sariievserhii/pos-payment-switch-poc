@@ -1,6 +1,7 @@
 package dev.sariiev.posswitch.iso;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Map;
 
 /**
@@ -19,7 +20,7 @@ public final class Money {
             throw new IllegalArgumentException("Amount must be positive");
         }
         try {
-            return amount.setScale(2).movePointRight(2).longValueExact();
+            return amount.setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact();
         } catch (ArithmeticException e) {
             throw new IllegalArgumentException("Amount must have at most 2 decimals", e);
         }
